@@ -129,6 +129,20 @@ Requirements: one test `logged in session reaches dashboard`: `page.goto('/')`, 
 Accept: `npx playwright test tests/smoke/login.spec.ts --project=chromium`
 Expect: `1 passed` (plus 1 for setup). Needs `.env` filled by the owner.
 
+### BP-06b first login and welcome modal (added 2026-12-03 after BP-07 live failure)
+Status: OPEN
+Cause found by orchestrator: a freshly deployed Rancher shows the first-login screen (password only, no username field, then terms and conditions). The Cypress suite handles it in `first_login_rancher.spec.ts` through `cypressLib.firstLogin()` and `closeWelcomeModalIfPresent`. The BP-07 worker reported "Rancher unreachable"; that was wrong, Rancher answers and the page rendered (see `test-results/*/error-context.md`).
+Files: `tests/auth.setup.ts` (edit), `helpers/ui.ts` (new)
+Requirements:
+- `helpers/ui.ts` exports `closeWelcomeModalIfPresent(page: Page): Promise<void>`, port of the Cypress command of the same name in `fleet-e2e/tests/cypress/support/commands.ts` (grep it): returns immediately when `!rancherAtLeast(16)`; otherwise waits up to 10 seconds for `page.getByTestId('release-welcome')` to become visible; if it shows, clicks `getByTestId('release-welcome-close')` and expects `release-welcome` to be hidden; if it never shows, returns without error.
+- `tests/auth.setup.ts`: after `page.goto('/auth/login')`, wait until either the text `your first time visiting Rancher` (`getByText`) or `getByTestId('local-login-username')` is visible (`locator.or(...)` then `waitFor`). 
+  - First-login branch (port of `firstLogin` in `@rancher-ecp-qa/cypress-library`, index.ts around line 270): fill the password textbox (`getByRole('textbox', { name: 'Password' })`) with `RANCHER_PASSWORD`; click button `Log in with Local User`; click the terms checkbox by clicking `getByText(/By checking/)` with `position: { x: 5, y: 5 }` (Cypress used `click('left')`); click button `Continue`.
+  - Normal branch: the existing username/password/login-response steps, unchanged.
+  - Both branches then: `expect(getByTestId('banner-title')).toContainText('Welcome to Rancher')`, then `await closeWelcomeModalIfPresent(page)`, then save storage state.
+- No `waitForTimeout`, no `.first()`.
+Accept: `timeout 280 npx playwright test tests/smoke/login.spec.ts --project=chromium --retries=0`
+Expect: `2 passed`. A second run of the same command (normal branch now) also gives `2 passed`.
+
 ## Dispatch plan, Phase 1
 
 | Wave | Blueprints | Parallel |
