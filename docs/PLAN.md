@@ -23,10 +23,10 @@ Tests (10, all local cluster, no `cy.exec`, no kubectl):
 | 144 | cabundle secret not created without cert | local |
 | 145 | gitjob cleanup | local |
 | 146 | gitjob cleanup on force update | local |
-| 147 | gitjob cleanup on commit change | local |
+| 148 | gitjob unsuccessful job is not deleted (replaces 147) | local |
 | 150 | gitjob tolerates cloudprovider taint | local |
 | 160 | gitjob pod security context | local |
-| 168 | default known-host configmap | local |
+| 168 | default known-host configmap (ported standalone: the cypress describe `before` hook needs cy.exec, canvas terminal and RSA keys, all dropped) | local |
 | 172 | gitjob stores helm values in secret | local |
 
 Helpers required (27): login, burgerMenuToggle, accesMenu, clickButton,
@@ -165,7 +165,7 @@ copies from fleet-e2e assets.
 | 23 | tests/p0/secrets.spec.ts (172) | 1 | green twice |
 | 24 | tests/p0/job-cleanup.spec.ts (145) | 1 | green twice |
 | 25 | tests/p0/job-cleanup.spec.ts (146) | 1 | green twice |
-| 26 | tests/p0/job-cleanup.spec.ts (147) | 1 | green twice |
+| 26 | tests/p0/job-cleanup.spec.ts (148, replaces 147 which needs cy.exec and a GitHub token) | 1 | green twice |
 | 27 | tests/p0/gitjob.spec.ts (150) | 1 | green twice |
 | 28 | tests/p0/gitjob.spec.ts (160) | 1 | green twice |
 | 29 | docs/POC-REPORT.md | 1 | three timed runs recorded |
@@ -251,6 +251,18 @@ Filled from WORKLOG.md only, maximum 10 lines: units done versus planned,
 rework rate, worst unit and cause, blueprint rewrites, wall time, paid tokens,
 one decision per weak unit. Written by orchestrator, decided with the owner,
 saved as docs/retro-P<N>.md.
+
+## 14b. Amendments (2026-12-03, owner approved "go ahead")
+
+- Orchestrator is Sonnet 5.5 (paid), not deepseek. Worker is `helmcode/qwen3.6` for 100 percent of code, config, scripts and docs. Code reviewers are `helmcode/glm5.3-flash` and `helmcode/deepseek-v4-flash` (two independent reviews per unit, owner order 2026-12-03). Orchestrator only writes blueprints and gates.
+- Shortlist: 62, 142, 144, 145, 146, 148, 150, 160, 168 (standalone), 172. FLEET-147 dropped (cy.exec + GitHub token).
+- FLEET-142 needs the `known_hosts` fixture and an existing `known-hosts` configmap (its cypress `before` hook).
+- Order is vertical: bootstrap, then FLEET-62 end to end with only the helpers it needs, measure, then the rest. Fixtures and POM only after 3 green tests.
+- Mechanical gates before LLM review: `tsc --noEmit`, banned-pattern grep, assertion count against the cypress source.
+- LOC cap is a soft target. Hard cap: 1 file and 1 acceptance command per blueprint.
+- Cypress baseline run on the same Rancher is mandatory for the verdict (needs owner order to execute).
+- `deploy.sh rancher-prime 2.16 0` is unverified (N=0 untested). Fall back to N=1.
+- Orchestrator state lives in docs/BLUEPRINTS.md and docs/WORKLOG.md; new orchestrator session per phase.
 
 ## 15. Open approvals
 

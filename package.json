@@ -1,0 +1,30 @@
+{
+  "name": "e2e-ui-fleetqa-playwright",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fleet UI e2e, Playwright POC",
+  "scripts": {
+    "test": "playwright test",
+    "test:p0": "playwright test tests/p0",
+    "typecheck": "tsc --noEmit",
+    "report": "playwright show-report reports/html"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mmartin24/e2e-ui-fleetqa-playwright-draft.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/mmartin24/e2e-ui-fleetqa-playwright-draft/issues"
+  },
+  "homepage": "https://github.com/mmartin24/e2e-ui-fleetqa-playwright-draft#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "dotenv": "^18.0.10",
+    "typescript": "^7.0.2"
+  }
+}

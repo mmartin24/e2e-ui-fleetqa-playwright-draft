@@ -1,0 +1,7 @@
+node_modules/
+playwright/.auth/
+test-results/
+reports/
+.mcp-out/
+.env
+*.log
