@@ -7,7 +7,7 @@ Status values: OPEN, DISPATCHED, REVIEW, PASS, FAIL.
 
 - Work only in `/home/mmartin/work/suse/repos/manuel/e2e-ui-fleetqa-playwright-draft`.
 - Touch only the files listed in the blueprint. Any other file is a violation.
-- NEVER run `git add`, `git commit`, `git push`, `git merge`, `git rebase`, `git tag`, `git checkout`, `git reset`. NEVER write to GitHub. Read-only git is allowed.
+- NEVER run `git add`, `git commit`, `git push`, `git merge`, `git rebase`, `git tag`, `git checkout`, `git reset`, `git stash`, `git restore`, `git clean`. NEVER write to GitHub. Read-only git is allowed.
 - NEVER install anything not listed in the blueprint. NEVER use sudo.
 - Banned in code: `waitForTimeout`, `.first()` without a comment saying why, `nth-child`, `test.only`, `page.pause()`.
 - Locator order: `data-testid`, then role, then text.
@@ -142,6 +142,73 @@ Requirements:
 - No `waitForTimeout`, no `.first()`.
 Accept: `timeout 280 npx playwright test tests/smoke/login.spec.ts --project=chromium --retries=0`
 Expect: `2 passed`. A second run of the same command (normal branch now) also gives `2 passed`.
+
+## Phase 2, slice 1: FLEET-62 end to end
+
+Rule: only the helpers FLEET-62 needs. Every helper is a 1:1 port of the Cypress command named in the blueprint (read it first, read-only, in `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and the library at `tests/node_modules/@rancher-ecp-qa/cypress-library/index.ts`). No `cy.wait` sleeps become `waitForTimeout`: replace each with a web-first assertion or locator wait. `.first()` is allowed ONLY where the Cypress command relied on `cy.contains` returning the first match, with a one-line comment saying so. Every exported helper takes `page: Page` as the first argument. Live Rancher: `https://192.168.1.40.nip.io`, `.env` already filled.
+Reviewer scope reminder: `docs/` is orchestrator-owned and out of scope for reviewers.
+
+### BP-08 supportsAppBundles in helpers/env.ts
+Status: OPEN
+Files: `helpers/env.ts` (edit, add only)
+Add `export function supportsAppBundles(): boolean`: port of `supported_versions_212_and_above` in commands.ts lines 28-31. Same two regexes, tested against `rancherVersion()`. Empty version returns false.
+Accept: `npx tsc --noEmit` exit 0.
+
+### BP-09 helpers/nav.ts
+Status: OPEN (after BP-08)
+Files: `helpers/nav.ts` (new)
+Exports, each a port of the Cypress command of the same name:
+- `burgerMenuToggle(page)`: click `getByTestId('top-level-menu')` (library index.ts line ~119; Cypress timeout 12 s becomes `{ timeout: 12_000 }`).
+- `accesMenu(page, menu)`: `page.getByText(menu)` click (library `accesMenu`, `cy.contains(menu).click()`; parity `.first()` allowed with comment).
+- `accesMenuSelection(page, first = 'Continuous Delivery', second?, clickOption?)`: port of commands.ts `accesMenuSelection` (~line 647) including the 2.16 cluster-switcher branch, the `globalNavMenus` list, the side-nav regexp click and the final title check (`div.title` last non-empty). Replace `cy.wait(750)` and `cy.wait` sleeps with waiting for the menu item to be visible.
+- `continuousDeliveryMenuSelection(page)`: port (~line 122), using `supportsAppBundles()` from `./env`.
+- `fleetNamespaceToggle(page, toggleOption = 'local')`: port (~line 685). Cypress used `click({ force: true })`; in Playwright do NOT force unless a plain click fails, and then comment why.
+Accept: `npx tsc --noEmit`
+
+### BP-10 helpers/ui.ts additions
+Status: OPEN (after BP-08)
+Files: `helpers/ui.ts` (edit, add only; keep `closeWelcomeModalIfPresent` untouched)
+Exports (ports from the library, index.ts ~lines 324-358, and commands.ts):
+- `clickButton(page, label)`: `.btn` elements whose text matches the label (case sensitive, escape regex chars), visible only, click. `.first()` allowed with comment (Cypress `cy.contains` returns the first).
+- `byLabel(page, label)`: returns the `input` locator belonging to the `.labeled-input` whose text starts with `label` (regex `^label`).
+- `typeValue(page, label, value, noLabel = false)`: if `noLabel` the first argument is a CSS selector, else `byLabel`. Focus, clear, then type via `fill` (Cypress `.clear().type()`).
+- `getBySel` is not needed: use `page.getByTestId` directly.
+Accept: `npx tsc --noEmit`
+
+### BP-11 helpers/table.ts
+Status: OPEN (after BP-08)
+Files: `helpers/table.ts` (new)
+Exports and constants, ports of commands.ts:
+- `noRowsMessages`, `noAppBundleOrGitRepoPresentMessages` (lines 20-30, same strings).
+- `filterInSearchBox(page, text)` (~line 634): the three possible inputs `input.search-box, .search-box input, [data-testid="table-views-query"]`; clear, fill, blur. Replace the two sleeps with a visible wait.
+- `verifyTableRow(page, rowNumber, expected1, expected2?, timeout = 60_000)` (~line 586): row locator `table > tbody > tr.main-row[data-testid="sortable-table-<n>-row"]`; whitespace-normalized text; `string` means includes, `RegExp` means match. Use `expect.poll` or `expect(row).toContainText` / `toHaveText` with the timeout. No `waitForTimeout`.
+- `deleteSelectedRows(page)` (~line 700): port both branches (table-views `selection-actions` menu vs `.btn` Delete with ctrl key). Cypress `ctrlKey` click becomes `click({ modifiers: ['Control'] })`.
+- `deleteAll(page, fleetCheck = true, textCheckTimeout = 30_000, confirmEmpty = true)` (~line 734): port all branches (table loaded check, select-all, delete, final empty message). The `if ($body.text().match('/Actions/'))` branch is a string pattern in the source that never matches; port it as dead code: do NOT port it, and note that in a comment.
+Accept: `npx tsc --noEmit`
+
+### BP-12 helpers/fleet.ts
+Status: OPEN (after BP-09, BP-10, BP-11)
+Files: `helpers/fleet.ts` (new)
+Exports, ports of commands.ts:
+- `clickCreateGitRepo(page, local?)` (~line 403), both version branches via `supportsAppBundles()`.
+- `addPathOnGitRepoCreate(page, path, index = 0)` (~line 47).
+- `addFleetGitRepo(page, opts)` (~line 203). Port ONLY the parameters `repoName, repoUrl, branch, path, path2, fleetNamespace = 'fleet-local', local = false`; the rest are out of scope for slice 1 (add later by a new blueprint). Port the `editConfig = false` path only; leave a `// TODO(bp): editConfig, auth, tls, deployTo...` comment listing what was left out. Calls `continuousDeliveryMenuSelection`, `clickCreateGitRepo`, `typeValue('Name')`, Next, `typeValue('Repository URL')`, `typeValue('Branch Name')`, path, Next, Next.
+- `checkGitRepoStatus(page, repoName, bundles, resources, { timeout = 30_000, repoStatus = 'Active' } = {})` (~line 856): port exactly, including the click on `td.col-link-detail a`, the heading check, and the two `div.fleet-status` index checks (`.eq(0)` bundles, `.eq(1)` resources, `nth` allowed here with a comment: the two status boxes have no distinguishing attribute in the Cypress source).
+- `deleteAllFleetRepos(page, namespaceName?)` (~line 790).
+Accept: `npx tsc --noEmit`
+
+### BP-13 tests/p0/deploy-public.spec.ts (FLEET-62)
+Status: OPEN (after BP-12, live Rancher)
+Files: `tests/p0/deploy-public.spec.ts` (new)
+Source: p0_fleet.spec.ts lines 20-50 (`beforeEach` and the FLEET-62 test). Port 1:1:
+- `test.beforeEach`: `page.goto('/')`, then `deleteAllFleetRepos(page)` (login comes from the setup project storage state).
+- `test.describe('Test Fleet deployment on PUBLIC repos')` containing `test('FLEET-62: Deploy application to local cluster @p0 @fleet-62', ...)` with same repoName `local-cluster-fleet-62`, branch `master`, path `simple`, repoUrl `https://github.com/rancher/fleet-examples`, `local: true`.
+- Steps as Cypress: addFleetGitRepo; click `Edit as YAML`; expect text `apiVersion: fleet.cattle.io/v1alpha1` visible; click `Create`; `checkGitRepoStatus(page, repoName, '1 / 1', '6 / 6')`; verifyTableRow rows 1 'Service' 'frontend', 3 'Service' 'redis-master', 5 'Service' 'redis-slave'; `deleteAllFleetRepos`.
+- Header comment: ported from p0_fleet.spec.ts FLEET-62 (Qase 62).
+Accept: `timeout 280 npx playwright test tests/p0 --project=chromium --retries=0`
+Expect: `2 passed` (setup + FLEET-62). Then the same command once more, `2 passed` again.
+Measure for the report: wall time of the test line in the output (Cypress baseline for FLEET-62: 56.6 s).
+Rule: if a step fails, worker reports the failing step, the error and `test-results/*/error-context.md` page snapshot. Max 2 fix rounds, then STOP and report.
 
 ## Dispatch plan, Phase 1
 
