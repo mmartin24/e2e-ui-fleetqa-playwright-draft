@@ -6,9 +6,10 @@ import {
   continuousDeliveryMenuSelection,
   fleetNamespaceToggle,
   accesMenuSelection,
+  nameSpaceMenuToggle,
 } from './nav';
-import { clickButton, typeValue, escapeRegExp } from './ui';
-import { verifyTableRow, deleteAll } from './table';
+import { clickButton, typeValue, escapeRegExp, containsText } from './ui';
+import { verifyTableRow, deleteAll, filterInSearchBox } from './table';
 
 /**
  * Click the "Create Git Repo" / "Add Repository" button.
@@ -21,16 +22,16 @@ export async function clickCreateGitRepo(page: Page, local = false): Promise<voi
       await fleetNamespaceToggle(page, 'fleet-local');
     }
     await clickButton(page, 'Create App Bundle');
-    await expect(page.getByText('App Bundle: Create')).toBeVisible();
+    await expect(page.getByText(containsText('App Bundle: Create'))).toBeVisible();
     // .first(): Cypress cy.contains returns the first match
-    await page.locator('main').getByText('Git Repos').first().click();
-    await expect(page.getByText('App Bundle: Create')).toBeVisible();
+    await page.locator('main').getByText(containsText('Git Repos')).first().click();
+    await expect(page.getByText(containsText('App Bundle: Create'))).toBeVisible();
   } else {
     if (local) {
       await fleetNamespaceToggle(page, 'fleet-local');
     }
     await clickButton(page, 'Add Repository');
-    await expect(page.getByText('Git Repo:')).toBeVisible();
+    await expect(page.getByText(containsText('Git Repo:'))).toBeVisible();
   }
 }
 
@@ -119,14 +120,14 @@ export async function checkGitRepoStatus(
 
   await verifyTableRow(page, 0, repoStatus, repoName);
   // Click the row link: on 2.16+ a bare getByText() can match the filter text in the search box
-  await page.locator('td.col-link-detail a').filter({ hasText: repoName }).first().click();
+  await page.locator('td.col-link-detail a').filter({ hasText: containsText(repoName) }).first().click();
   // .first(): cy.contains returns the first match
   await expect(
-    page.locator('.primaryheader > h1, h1 > span.resource-name.masthead-resource-title').filter({ hasText: repoName }),
+    page.locator('.primaryheader > h1, h1 > span.resource-name.masthead-resource-title').filter({ hasText: containsText(repoName) }),
   ).toBeVisible();
 
   if (bundles) {
-    await expect(page.getByText('Bundles ready')).toBeVisible({ timeout });
+    await expect(page.getByText(containsText('Bundles ready'))).toBeVisible({ timeout });
     // The two status boxes have no distinguishing attribute in the Cypress source
     await expect(page.locator('div.fleet-status').nth(0)).toHaveText(
       new RegExp(`\\s*${escapeRegExp(bundles)}\\s+Bundles\\s+ready\\s*`),
@@ -135,7 +136,7 @@ export async function checkGitRepoStatus(
   }
 
   if (resources) {
-    await expect(page.getByText('Resources ready')).toBeVisible({ timeout });
+    await expect(page.getByText(containsText('Resources ready'))).toBeVisible({ timeout });
     // The two status boxes have no distinguishing attribute in the Cypress source
     // .nth(1): resources box, mirrors cy.get('div.fleet-status').eq(1); no attribute distinguishes the two status boxes
     await expect(page.locator('div.fleet-status').nth(1)).toHaveText(
@@ -169,4 +170,36 @@ export async function deleteAllFleetRepos(page: Page, namespaceName?: string): P
     await fleetNamespaceToggle(page, namespaceName);
     await deleteAll(page);
   }
+}
+
+/**
+ * Verify a Git Job has been deleted after a GitRepo is cleaned up.
+ * Port of `verifyJobDeleted(repoName, verifyJobDeletedEvent)` from commands.ts.
+ */
+export async function verifyJobDeleted(
+  page: Page,
+  repoName: string,
+  verifyJobDeletedEvent = true,
+): Promise<void> {
+  if (verifyJobDeletedEvent) {
+    // Click "Recent Events" tab inside the tab list
+    await page.locator('ul[role="tablist"]').getByText(containsText('Recent Events')).click();
+    // Check for the job deletion event message.
+    // .first(): porting Cypress cy.contains which returns the first match
+    await expect(
+      page.locator(
+        'section#events table, section[data-testid="tab-panel-events"] table',
+      )
+        .getByText(containsText('job deletion triggered because job succeeded'))
+        .first(),
+    ).toBeVisible({ timeout: 20_000 });
+  }
+
+  // Confirm job disappears from the Jobs workload list
+  await accesMenuSelection(page, 'local', 'Workloads', 'Jobs');
+  await nameSpaceMenuToggle(page, 'All Namespaces');
+  await filterInSearchBox(page, repoName);
+  await expect(
+    page.locator('table > tbody > tr').getByText(containsText('There are no rows which match your search query.')),
+  ).toBeVisible();
 }

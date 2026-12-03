@@ -2,6 +2,7 @@
 
 import { Page, expect } from '@playwright/test';
 import { rancherAtLeast, supportsAppBundles } from './env';
+import { containsText } from './ui';
 
 /** Click the burger/top-level menu button. Port of `burgerMenuToggle` from cypress-library. */
 export async function burgerMenuToggle(page: Page): Promise<void> {
@@ -13,7 +14,7 @@ export async function burgerMenuToggle(page: Page): Promise<void> {
  * Cypress `cy.contains(menu).click()` — .first() used because cy.contains returns the first match.
  */
 export async function accesMenu(page: Page, menu: string): Promise<void> {
-  await page.getByText(menu).first().click(); // .first(): cy.contains returns the first match
+  await page.getByText(containsText(menu)).first().click(); // .first(): cy.contains returns the first match
 }
 
 const globalNavMenus = [
@@ -46,26 +47,26 @@ export async function accesMenuSelection(
     await page.locator('button[data-testid="cluster-switcher-trigger"]').click();
     await page
       .locator('#cluster-switcher-listbox')
-      .getByText(firstAccessMenu)
+      .getByText(containsText(firstAccessMenu))
       .first()
       .waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
     await page
       .locator('#cluster-switcher-listbox')
-      .getByText(firstAccessMenu)
+      .getByText(containsText(firstAccessMenu))
       .first()
       .click(); // .first(): cy.contains returns the first match
   } else {
-    await page.getByText(firstAccessMenu).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
+    await page.getByText(containsText(firstAccessMenu)).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
     await accesMenu(page, firstAccessMenu);
   }
 
   if (secondAccessMenu) {
     // 2.16's NavActionBar pushes side-nav entries below the fold
     await page
-      .getByText(secondAccessMenu)
+      .getByText(containsText(secondAccessMenu))
       .first()
       .scrollIntoViewIfNeeded(); // .first(): cy.contains returns the first match
-    await page.getByText(secondAccessMenu).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
+    await page.getByText(containsText(secondAccessMenu)).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
     await accesMenu(page, secondAccessMenu);
   }
 
@@ -97,11 +98,11 @@ export async function continuousDeliveryMenuSelection(page: Page): Promise<void>
   if (supportsAppBundles()) {
     await accesMenuSelection(page, 'Continuous Delivery', 'App Bundles');
     // Cypress cy.contains returns the first match
-    await expect(page.getByText('App Bundles').first()).toBeVisible(); // .first(): cy.contains returns the first match
+    await expect(page.getByText(containsText('App Bundles')).first()).toBeVisible(); // .first(): cy.contains returns the first match
   } else {
     await accesMenuSelection(page, 'Continuous Delivery', 'Git Repos');
     // Cypress cy.contains returns the first match
-    await expect(page.getByText('Git Repos').first()).toBeVisible(); // .first(): cy.contains returns the first match
+    await expect(page.getByText(containsText('Git Repos')).first()).toBeVisible(); // .first(): cy.contains returns the first match
   }
 }
 
@@ -116,9 +117,42 @@ export async function fleetNamespaceToggle(
   toggleOption = 'local',
 ): Promise<void> {
   // Click the currently-selected namespace containing 'fleet-'
-  await page.locator('.vs__selected-options').getByText('fleet-').first().click(); // .first(): cy.contains returns the first match
+  await page.locator('.vs__selected-options').getByText(containsText('fleet-')).first().click(); // .first(): cy.contains returns the first match
 
   // Click the desired namespace option
-  await page.getByText(toggleOption).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
-  await page.getByText(toggleOption).first().click(); // .first(): cy.contains returns the first match
+  await page.getByText(containsText(toggleOption)).first().waitFor({ state: 'visible' }); // .first(): cy.contains returns the first match
+  await page.getByText(containsText(toggleOption)).first().click(); // .first(): cy.contains returns the first match
+}
+
+/**
+ * Toggle the namespace selector dropdown to a specific namespace.
+ * Port of `nameSpaceMenuToggle` from commands.ts (~line 622).
+ */
+export async function nameSpaceMenuToggle(
+  page: Page,
+  namespaceName: string,
+): Promise<void> {
+  // Expect the namespace filter trigger to be visible
+  await expect(page.locator('.top > .ns-filter')).toBeVisible();
+  // Click the namespace filter button
+  await page.locator('.top > .ns-filter').click();
+  // Scroll the namespace item into view and click it
+  // Cypress `cy.get('div.ns-item').contains(namespaceName).scrollIntoView()` —
+  // .first() because cy.contains returns the first match
+  await page
+    .locator('div.ns-item')
+    .getByText(containsText(namespaceName))
+    .first()
+    .scrollIntoViewIfNeeded();
+  await page
+    .locator('div.ns-item')
+    .getByText(containsText(namespaceName))
+    .first()
+    .click(); // .first(): cy.contains returns the first match
+  // Close the namespace dropdown
+  // Cypress used `click({ force: true })`; plain click first — force only if
+  // the live run proves it needed, with a comment.
+  await page
+    .locator('div.ns-dropdown.ns-open > i.icon.icon-chevron-up')
+    .click();
 }

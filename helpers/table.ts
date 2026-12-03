@@ -1,7 +1,7 @@
 // Ported from fleet-e2e commands.ts.
 
-import { Page, expect } from '@playwright/test';
-import { escapeRegExp } from './ui';
+import { Page, errors, expect } from '@playwright/test';
+import { escapeRegExp, containsText } from './ui';
 
 export const noRowsMessages = [
   'There are no rows to show.',
@@ -27,8 +27,35 @@ export async function filterInSearchBox(page: Page, filterText: string): Promise
   // Combined locator: one of the three possible inputs
   const box = page.locator('input.search-box, .search-box input, [data-testid="table-views-query"]');
   await box.waitFor({ state: 'visible' });
-  await box.clear();
-  await box.fill(filterText);
+
+  // Determine element type: input/select vs contenteditable/div
+  const tagName = await box.evaluate((el) => el.tagName?.toUpperCase() ?? '');
+
+  // Wrap the entire clear+type+verify cycle in toPass so that keystrokes
+  // getting dropped (common on Rancher 2.16 contenteditable query box)
+  // are retried until they land.
+  await expect(async () => {
+    await box.click();
+    // Select all and delete to clear
+    await box.press('ControlOrMeta+a');
+    await box.press('Delete');
+    // Verify the box is empty before typing the new text
+    if (tagName === 'INPUT') {
+      await expect(box).toHaveValue('');
+    } else {
+      await expect(box).toHaveText('');
+    }
+    // Type the filter text character-by-character
+    await box.pressSequentially(filterText, { delay: 30 });
+
+    // Verify the typed text is actually present in the box.
+    if (tagName === 'INPUT') {
+      await expect(box).toHaveValue(filterText);
+    } else {
+      await expect(box).toContainText(filterText);
+    }
+  }).toPass({ timeout: 15_000 });
+
   // blur() closes the query box's suggestion list, which otherwise covers the first rows.
   await box.evaluate((el) => { if (typeof (el as HTMLElement).blur === 'function') (el as HTMLElement).blur(); });
 }
@@ -161,5 +188,103 @@ export async function deleteAll(
     const regex = new RegExp(genericMessages.map(escapeRegExp).join('|'));
     // .first(): cy.contains returns the first match
     await expect(page.getByText(regex).first()).toBeVisible({ timeout: textCheckTimeout });
+  }
+}
+
+/**
+ * Open the three-dot menu on a table row and select an option.
+ *
+ * Port of the Cypress `open3dotsMenu` command (commands.ts ~line 506).
+ * Three modes:
+ *   - checkNotInMenu: verify a selection is NOT in the menu, then close.
+ *   - selection:      open menu, click the matching option, handle pop-ups.
+ *   - neither:        open menu only (rare).
+ *
+ * Sleeps from the Cypress source (cy.wait 500 ms) were replaced by
+ * visibility/attached waits per Playwright best practices.
+ *
+ * @param page        - Playwright page
+ * @param name        - Row name to locate within `tr.main-row`
+ * @param selection   - Menu option text to click (optional)
+ * @param checkNotInMenu - When true, assert `selection` is NOT present in menu
+ */
+export async function open3dotsMenu(
+  page: Page,
+  name: string,
+  selection?: string,
+  checkNotInMenu = false,
+): Promise<void> {
+  // Locate the table row containing `name`.
+  // .first(): cy.contains('tr.main-row', name) returns the first match.
+  const row = page.locator('tr.main-row').filter({ hasText: containsText(name) }).first();
+  await expect(row).toBeAttached();
+
+  // Open the three-dot action button inside the row.
+  const actionBtn = row.locator('.icon.icon-actions');
+  await actionBtn.click();
+
+  if (checkNotInMenu === true && selection) {
+    // Verify the selection is NOT present in the menu.
+    // The original Cypress code iterated every element and checked
+    // non-matching ones; it only truly validated when elements existed.
+    // We verify the selection itself is absent (the meaningful assertion).
+    // .first(): either menu container variant
+    await expect(page.locator('.list-unstyled.menu, div.dropdownTarget').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(containsText(selection))).not.toBeVisible({ timeout: 10_000 });
+
+    // Close the menu.
+    await page.click('body', { position: { x: 0, y: 0 } });
+    return;
+  }
+
+  if (selection) {
+    // Select the menu option.
+    // Use getByText (smallest element with text) instead of hasText filter to match
+    // Cypress containsText behavior — avoids the dropdownTarget container matching.
+    // .first(): cy.contains returns the first match
+    const option = page.locator('.list-unstyled.menu, div.dropdownTarget')
+      .getByText(containsText(selection)).first();
+    await expect(option).toBeVisible({ timeout: 15_000 });
+
+    await option.click();
+
+    if (selection === 'Force Update') {
+      // Handle the Force Update confirmation popup.
+      let popupShown = true;
+      try {
+        await page.locator('.card-title > h4').filter({ hasText: 'Force Update' }).waitFor({ state: 'visible', timeout: 5_000 });
+      } catch (err: unknown) {
+        if (err instanceof errors.TimeoutError) popupShown = false;
+        else throw err;
+      }
+
+      if (popupShown) {
+        // Click the confirmation button.
+        const confirmBtn = page.locator('[data-testid="deactivate-driver-confirm"] > span');
+        await expect(confirmBtn).toBeVisible({ timeout: 10_000 });
+        await expect(confirmBtn).toContainText('Update');
+        await confirmBtn.click();
+
+        // Retry: if the object is modified the button reappears with "Update".
+        // .first(): cy.contains/get returns the first match
+        const btn = page.locator('[data-testid="deactivate-driver-confirm"] > span');
+        // Cypress cy.wait(500): give a successful update time to close the dialog.
+        try { await btn.first().waitFor({ state: 'detached', timeout: 2_000 }); } catch (err: unknown) { if (!(err instanceof errors.TimeoutError)) throw err; }
+        if ((await btn.count()) > 0) {
+          // .first(): cy.contains/get returns the first match
+          const text = (await btn.first().textContent())?.trim();
+          if (text === 'Update') {
+            // Button text is already "Update" — do not click again.
+          } else {
+            await expect(btn.first()).toHaveText(/^\s*Update\s*$/, { timeout: 30_000 });
+            await confirmBtn.click();
+          }
+        }
+      }
+    }
+
+    // Ensure the dropdown is dismissed (Cypress:
+    // cy.contains('Edit Config').should('not.exist')).
+    await expect(page.getByText(containsText('Edit Config'))).toHaveCount(0, { timeout: 10_000 });
   }
 }

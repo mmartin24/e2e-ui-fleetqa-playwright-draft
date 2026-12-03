@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { addFleetGitRepo, checkGitRepoStatus, deleteAllFleetRepos } from '../../helpers/fleet';
 import { verifyTableRow } from '../../helpers/table';
-import { clickButton } from '../../helpers/ui';
+import { clickButton, containsText } from '../../helpers/ui';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -21,7 +21,7 @@ test.describe('Test Fleet deployment on PUBLIC repos', { tag: ['@p0', '@pr-tests
 
     // Adding check validate "Edit as Yaml" works
     await clickButton(page, 'Edit as YAML');
-    await expect(page.locator('main').getByText('apiVersion: fleet.cattle.io/v1alpha1').first()).toBeVisible();
+    await expect(page.locator('main').getByText(containsText('apiVersion: fleet.cattle.io/v1alpha1')).first()).toBeVisible();
     // .first(): Cypress cy.contains returns first match
 
     await clickButton(page, 'Create');

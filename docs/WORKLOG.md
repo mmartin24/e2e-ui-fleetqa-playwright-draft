@@ -62,3 +62,29 @@ Worker accuracy this slice: the worker misdiagnosed 3 of 4 failures (`.btn` vs `
 ### Slice 1 close (2026-12-03, 13:41)
 
 Final reviews by glm and deepseek triaged. Applied: `.first()` on the repo-link click, regex escaping for bundles, resources and empty-state messages, missing why-comments. Skipped (Cypress parity or low risk): `typeValue` clear+fill, `toBeHidden` vs `toHaveCount(0)`, `deleteAllFleetRepos` wiping all repos in fleet-local and fleet-default (same as Cypress, needs a dedicated Rancher). Re-run after the delta: orchestrator-verified `tsc` clean, no banned patterns, FLEET-62 green (30.7 s, whole run 45.3 s), no GitRepo left on the cluster. Third green run in total.
+
+## Slice 2 (FLEET-144, 145, 146, 148, 160, 168, 172), 2026-12-03, 13:58 to 14:49
+
+Blueprints BP-14 to BP-21 plus BP-22 (case-sensitive text matching). All eight specs pass live on Rancher 2.16 head (Fleet 0.17.0). `tsc --noEmit` clean, no banned patterns. Final serial runs: 145, 146, 148, 172 and 62 in one batch (6 passed, 3.1 min including setup); 144, 160 and 168 in another batch (168 failed once, see below, then passed 3 of 3 with `--repeat-each=3`).
+
+| Test | Playwright | Cypress baseline |
+|---|---|---|
+| FLEET-146 | 38.3 s | 50.2 s |
+| FLEET-172 | 31.9 s | 54.1 s |
+| Others | 30 to 34 s | not measured |
+
+Root causes found live, in order. Each was diagnosed by the orchestrator from page snapshots and traces, then fixed by a qwen delta:
+1. `getByText('local')` is case-insensitive in Playwright; Cypress `cy.contains` is case-sensitive. It resolved to a hidden `<title>Local Cluster icon</title>`. Fix: `containsText()` regex helper (BP-22). First version broke FLEET-62 because the heading text has non-single whitespace between nodes; second version tolerates whitespace and stays case-sensitive.
+2. `filterInSearchBox` used `fill()` on the 2.16 contenteditable query box; the filter never applied. Fix: select-all, Delete, `pressSequentially`, assert typed text, inside `toPass`.
+3. Security checkbox locator matched two elements; Cypress reads the first. Fix: `.first()` with parity comment.
+4. `open3dotsMenu` clicked the `div.dropdownTarget` container (first entry, "Edit Config") instead of the option. Cypress `contains` yields the deepest element. Fix: `.getByText(containsText(selection))` inside the menu container.
+5. `open3dotsMenu` Force Update: early return skipped the final assertion, and the retry clicked even when the label already read `Update`. Both fixed to match Cypress.
+
+Review round (glm, deepseek). Applied: `deleteAllFleetRepos` in the 160 and 168 `beforeEach` (Cypress runs it for every test), missing `.first()` comments in 172, a short detach wait after the Force Update confirm click (Cypress `cy.wait(500)`), menu-open assertion in the `checkNotInMenu` branch, empty-box assertion in `filterInSearchBox`. Skipped as Cypress parity or rejected with evidence: generic page-wide assertions (same in Cypress), the "jQuery `.attr()` reads all elements" claim (it reads the first), welcome-modal persistence (all specs pass with `goto('/')` in `beforeEach`), conditional namespace-dropdown close (works live).
+
+Open items:
+- FLEET-168 failed once after the delta round: `main` was empty at failure time, so the Edit YAML page had not rendered within 10 s. Passed 3 of 3 immediately afterwards. Not root-caused; treat as a flake until it recurs. Config has `retries: 1`.
+- 144, 160 and 168 have no Cypress baseline yet.
+- `deleteAllFleetRepos` still wipes every GitRepo in `fleet-local` and `fleet-default`; `simple-chart-secret` from FLEET-172 is left behind and the next test's `beforeEach` removes it. Needs a dedicated Rancher in real use.
+
+Worker accuracy this slice: first-pass specs for 144, 145/146/148, 160, 168 and 172 all needed deltas from live runs; none of the live failures were visible to `tsc` or the reviewers. Reviewers found real fidelity gaps (missing `deleteAllFleetRepos`, weakened 148 assertions) but also proposed several changes that contradicted Cypress behavior.

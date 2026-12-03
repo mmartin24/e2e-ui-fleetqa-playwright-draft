@@ -12,6 +12,19 @@ export function escapeRegExp(input: string): string {
 }
 
 /**
+ * Whitespace-tolerant substring match for Playwright getByText.
+ * Cypress cy.contains is case-sensitive and whitespace-normalising;
+ * Playwright getByText(string) is case-insensitive. A RegExp is matched
+ * against raw element text, so we split on /\s+/ to tolerate any
+ * whitespace the DOM may produce between text nodes.
+ */
+export function containsText(text: string): RegExp {
+  const parts = text.trim().split(/\s+/);
+  const escaped = parts.map(p => escapeRegExp(p));
+  return new RegExp(escaped.join('\\s+'));
+}
+
+/**
  * Clicks the first visible button whose text contains the given label.
  * Ported from `clickButton(label)` — Cypress: `cy.get('.btn').contains(label).click()`.
  */

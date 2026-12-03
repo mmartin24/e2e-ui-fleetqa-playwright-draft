@@ -219,3 +219,63 @@ Rule: if a step fails, worker reports the failing step, the error and `test-resu
 | 3 | BP-05, BP-04 | yes after wave 2 |
 | 4 | BP-06 | no |
 | 5 | BP-07 | no, needs live Rancher |
+
+## Phase 2, slice 2: FLEET-144, 145, 146, 148, 160, 168, 172
+
+Same rules as slice 1. Cypress sources (read-only): `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and `.../e2e/unit_tests/p0_fleet.spec.ts`. Each Cypress `cy.wait(N)` becomes a web-first wait on the state it was waiting for, never `waitForTimeout`. Spec workers WRITE the spec and run only `npx tsc --noEmit`; the orchestrator runs live tests serially (one shared Rancher). Spec header and `beforeEach` as in `tests/p0/deploy-public.spec.ts` (`page.goto('/')`, `deleteAllFleetRepos(page)`), because the Cypress file has a top-level `beforeEach` that does the same. Tags go in the test title (`@p0 @fleet-NNN`) and `{ tag: [...] }`, as in the existing spec. Reviewer scope: `docs/` is orchestrator-owned and out of scope.
+
+### BP-14 nameSpaceMenuToggle in helpers/nav.ts
+Status: OPEN
+Files: `helpers/nav.ts` (edit, add only)
+Port of `nameSpaceMenuToggle(namespaceName)` (commands.ts ~line 622): expect `.top > .ns-filter` visible; click it; scroll the `div.ns-item` containing the name into view and click it (`.first()` with comment); click `div.ns-dropdown.ns-open > i.icon.icon-chevron-up` (Cypress used `force: true`; plain click first, force only if the live run proves it needed, with a comment). Signature `nameSpaceMenuToggle(page, namespaceName: string)`.
+Accept: `npx tsc --noEmit`
+
+### BP-15 open3dotsMenu in helpers/table.ts
+Status: OPEN
+Files: `helpers/table.ts` (edit, add only)
+Port of `open3dotsMenu(name, selection, checkNotInMenu = false)` (commands.ts ~line 506-570), signature `open3dotsMenu(page, name, selection?, checkNotInMenu = false)`.
+- Row: `tr.main-row` containing `name` (`.first()` with comment), expect attached; click `.icon.icon-actions` inside it (Cypress `force: true`: plain click first; keep force only with a comment if a live run proves it needed).
+- `checkNotInMenu`: read the menu items `.list-unstyled.menu > li, [role="menuitem"]`, expect none has text equal to `selection`; then close the menu (click `body` at position 0,0).
+- else if `selection`: option locator `.list-unstyled.menu > li > span, div.dropdownTarget` filtered by text containing `selection`, `.first()` with comment; expect visible; click.
+- If `selection === 'Force Update'`: port the pop-up branch: if `.card-title > h4` contains text `Force Update`, button `[data-testid="deactivate-driver-confirm"] > span` must be visible and contain `Update`; click it. Then Cypress repeats the click when the object was modified: wait until the button is gone or its text is exactly `Update`; if still present with text `Update`, click again (use `expect.poll`/`toPass`, 30 s). No sleeps.
+- Finally expect the text `Edit Config` to have count 0 (Cypress: `contains('Edit Config').should('not.exist')`), only in the `else if (selection)` branch, as in the source.
+Accept: `npx tsc --noEmit`
+
+### BP-16 verifyJobDeleted in helpers/fleet.ts
+Status: OPEN (imports `nameSpaceMenuToggle` from `./nav`, `filterInSearchBox` from `./table`; BP-14 lands in parallel, signatures are fixed above)
+Files: `helpers/fleet.ts` (edit, add only)
+Port of `verifyJobDeleted(repoName, verifyJobDeletedEvent = true)` (commands.ts ~line 1346): if the flag: click `Recent Events` inside `ul[role="tablist"]`; in `section#events table, section[data-testid="tab-panel-events"] table` expect text `job deletion triggered because job succeeded` visible within 20 s (`.first()` with comment). Then `accesMenuSelection(page,'local','Workloads','Jobs')`, `nameSpaceMenuToggle(page,'All Namespaces')`, `filterInSearchBox(page, repoName)`, expect text `There are no rows which match your search query.` visible inside `table > tbody > tr`.
+Accept: `npx tsc --noEmit`
+
+### BP-17 tests/p0/gitjob-security.spec.ts (FLEET-160)
+Status: OPEN (after BP-14..16 not needed; uses existing helpers only)
+Files: `tests/p0/gitjob-security.spec.ts` (new)
+Port p0_fleet.spec.ts lines 779-833 ("Test GitJob security context", FLEET-160) 1:1, including both version branches: `rancherAtLeast(16)` for the Security Context entry (visible text click vs `section#container-0` `[data-testid="btn-securityContext"]`), and the `/\/2\.(1[4-9]|[2-9][0-9])/.test(rancherVersion())` branch for checkbox `aria-checked` vs `input[name=...]:checked` values. Steps: `accesMenuSelection(page,'local','Workloads','Pods')`, `filterInSearchBox(page,'gitjob')`, `verifyTableRow(page,0,'Running','gitjob')`, click `td.col-link-detail a` filtered by `gitjob` (`.first()`), `clickButton(page,'Config')`, then the checks, finally the Drop Capabilities check (`[data-testid="input-security-drop"] .labeled-select .v-select span.vs__selected` containing `ALL`, visible).
+Accept: `npx tsc --noEmit`
+
+### BP-18 tests/p0/known-hosts-default.spec.ts (FLEET-168)
+Status: OPEN (after BP-14, BP-15)
+Files: `tests/p0/known-hosts-default.spec.ts` (new)
+Port of p0_fleet.spec.ts line 280 (FLEET-168), standalone: `accesMenuSelection(page,'local','Storage','ConfigMaps')`, `nameSpaceMenuToggle(page,'All Namespaces')`, `filterInSearchBox(page,'known-hosts')`, `open3dotsMenu(page,'known-hosts','Edit YAML')`, expect text `ssh-rsa` visible (`.first()` with comment). Do NOT port the sibling known-hosts tests or the `before` hook that rewrites the configmap.
+Accept: `npx tsc --noEmit`
+
+### BP-19 tests/p0/cabundle-secrets.spec.ts (FLEET-144)
+Status: OPEN (after BP-14)
+Files: `tests/p0/cabundle-secrets.spec.ts` (new)
+Port p0_fleet.spec.ts lines 463-482 (FLEET-144). repoName `local-144-test-cabundle-secrets-not-created`, repoUrl `https://github.com/rancher/fleet-examples`, branch `master`, path `simple`, `local: true`. Steps: addFleetGitRepo; clickButton `Create`; verifyTableRow(0,'Active','1/1'); accesMenuSelection('local','Storage','Secrets'); nameSpaceMenuToggle('All Namespaces'); filterInSearchBox(repoName+'-cabundle'); expect text `There are no rows which match your search query.` visible. FLEET-142 is NOT in this file (needs TLS wizard options and the known_hosts fixture, separate blueprint later).
+Accept: `npx tsc --noEmit`
+
+### BP-20 tests/p0/job-cleanup.spec.ts (FLEET-145, 146, 148)
+Status: OPEN (after BP-14..16)
+Files: `tests/p0/job-cleanup.spec.ts` (new)
+Port p0_fleet.spec.ts lines 681-777 for 145, 146 and 148 (skip 147: `cy.exec` and a GitHub token). Shared consts `repoUrl='https://github.com/rancher/fleet-test-data/'`, `branch='master'`, `path='qa-test-apps/nginx-app'`.
+- 145: addFleetGitRepo local, Create, verifyTableRow(0,'Active','1/1'), checkGitRepoStatus(repoName,'1 / 1','1 / 1'), verifyJobDeleted(repoName).
+- 146: same start, then `open3dotsMenu(page, repoName, 'Force Update')`, verifyTableRow(0,'Active','1/1'), replace the 2 s sleep by waiting for the table row to still show Active (verifyTableRow already polls); checkGitRepoStatus; verifyJobDeleted.
+- 148: path `qa-test-apps/nginx-app-bad-path`; addFleetGitRepo local, Create; verifyTableRow(0, /Git Updating|Error/, '0/0'); click the repo name link (`td.col-link-detail a` filtered by repoName, `.first()`); click `Recent Events` in `ul[role="tablist"]`; expect the events rows `section#events table tbody tr, section[data-testid="tab-panel-events"] table tbody tr` to have count 2; expect text `GotNewCommit` and `GitJob was created` visible (20 s); expect text `job deletion triggered because job succeeded` count 0; then accesMenuSelection('local','Workloads','Jobs'), nameSpaceMenuToggle('All Namespaces'), filterInSearchBox(repoName), expect repoName visible in `table > tbody > tr`.
+Accept: `npx tsc --noEmit`
+
+### BP-21 tests/p0/lifecycle-secrets.spec.ts (FLEET-172)
+Status: OPEN (after BP-14, BP-15)
+Files: `tests/p0/lifecycle-secrets.spec.ts` (new)
+Port p0_fleet.spec.ts lines 885-912 (FLEET-172). repoName `simple-chart-secret`, repoUrl `https://github.com/rancher/fleet-test-data/`, branch `master`, path `simple-chart`, `local: true`. Steps as Cypress: addFleetGitRepo, Create, verifyTableRow(0,'Active','1/1'), accesMenuSelection('local','Storage','Secrets'), nameSpaceMenuToggle('All Namespaces'), filterInSearchBox(repoName), open3dotsMenu('fleet.cattle.io/bundle-deployment/v1alpha1','Edit YAML'), expect text `stagedValues: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` and `values: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` visible (`.first()` with comment), clickButton('Cancel'), filterInSearchBox(repoName), open3dotsMenu('fleet.cattle.io/bundle-values/v1alpha1','Edit YAML'), expect `values.yaml: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` visible, clickButton('Cancel').
+Accept: `npx tsc --noEmit`
