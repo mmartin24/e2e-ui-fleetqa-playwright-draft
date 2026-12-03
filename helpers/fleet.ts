@@ -1,5 +1,8 @@
 // Ported from fleet-e2e commands.ts.
 
+import fs from 'node:fs';
+import nodePath from 'node:path';
+
 import { Page, expect } from '@playwright/test';
 import { supportsAppBundles } from './env';
 import {
@@ -67,6 +70,8 @@ export interface AddFleetGitRepoOpts {
   path2?: string;
   fleetNamespace?: string;
   local?: boolean;
+  tlsOption?: string;
+  tlsCertificate?: string;
 }
 
 /**
@@ -84,6 +89,8 @@ export async function addFleetGitRepo(
     path,
     path2,
     local = false,
+    tlsOption,
+    tlsCertificate,
   } = opts;
 
   await continuousDeliveryMenuSelection(page);
@@ -94,7 +101,7 @@ export async function addFleetGitRepo(
   if (branch) {
     await typeValue(page, 'Branch Name', branch);
   }
-  // TODO(bp): editConfig, revision, auth, tls, deployToTarget, targetClusterName, allowedTargetNamespace, keepResources, correctDrift not ported yet
+  // TODO(bp): editConfig, revision, auth, deployToTarget, targetClusterName, allowedTargetNamespace, keepResources, correctDrift not ported yet
   if (path) {
     await addPathOnGitRepoCreate(page, path);
   }
@@ -103,6 +110,26 @@ export async function addFleetGitRepo(
   }
   await clickButton(page, 'Next');
   await clickButton(page, 'Next');
+  // TLS Certificate Verification: cy.contains returns the first match
+  if (tlsOption) {
+    await page.getByText(containsText('TLS Certificate Verification')).first().click();
+    // Cypress matchCase: false; .first(): cy.contains returns the first match
+    const tlsSelect = page.locator('ul.vs__dropdown-menu > li > div').filter({ hasText: new RegExp(escapeRegExp(tlsOption), 'i') }).first();
+    await expect(tlsSelect).toBeVisible({ timeout: 15_000 });
+    await tlsSelect.click();
+
+    // Cypress uses assignment in condition (tlsOption = '...') which always evaluates true;
+    // real option text is 'Specify additional certificates to be accepted', so check cert instead.
+    if (tlsCertificate) {
+      // TLS certificate path must anchor to repo root, not process.cwd().
+      const certContent = fs.readFileSync(nodePath.resolve(__dirname, '..', tlsCertificate), 'utf8');
+      const textarea = page.locator('textarea[placeholder="Paste in one or more certificates, starting with -----BEGIN CERTIFICATE----"]');
+      await expect(async () => {
+        await textarea.fill(certContent);
+        await expect(textarea).toHaveValue(certContent);
+      }).toPass({ timeout: 15_000 });
+    }
+  }
 }
 
 /**

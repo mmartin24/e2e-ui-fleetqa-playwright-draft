@@ -88,3 +88,28 @@ Open items:
 - `deleteAllFleetRepos` still wipes every GitRepo in `fleet-local` and `fleet-default`; `simple-chart-secret` from FLEET-172 is left behind and the next test's `beforeEach` removes it. Needs a dedicated Rancher in real use.
 
 Worker accuracy this slice: first-pass specs for 144, 145/146/148, 160, 168 and 172 all needed deltas from live runs; none of the live failures were visible to `tsc` or the reviewers. Reviewers found real fidelity gaps (missing `deleteAllFleetRepos`, weakened 148 assertions) but also proposed several changes that contradicted Cypress behavior.
+
+## Slice 3 (FLEET-142, FLEET-150), 2026-12-03, 15:16 to 15:37
+
+Blueprints BP-23 to BP-26. Both tests pass live on Rancher 2.16 head (Fleet 0.17.0). `tsc --noEmit` clean, no banned patterns. Regression batch (62, 144, 160, 168, 172) green after the TLS and YAML changes (6 passed incl. setup, 2.1 min). Final batch after review deltas: 142 and 150 green (3 passed, 1.4 min).
+
+| Test | Playwright | Cypress baseline |
+|---|---|---|
+| FLEET-142 | 38.3 s | not measured (owner: skip baselines) |
+| FLEET-150 | 29.9 to 31.7 s | not measured |
+
+Owner decisions applied: `deleteAllFleetRepos` stays as in Cypress (wipes all repos in `fleet-local` and `fleet-default`); no Cypress baselines for the remaining tests; 1 retry accepted for the FLEET-168 flake; Cypress-to-Playwright translation table and live-run-before-review added to `docs/BLUEPRINTS.md`.
+
+Orchestrator gate found two bugs before any live run, neither visible to `tsc`:
+1. `helpers/yaml.ts`: the `page.evaluate` callbacks used a module-level const. Module variables are not serialized into the browser, so every call would throw `ReferenceError`. Fixed by passing the selector as an argument.
+2. `helpers/fleet.ts`: the certificate was typed only when the option text equalled `Specify additional certificates`. The real option is `Specify additional certificates to be accepted`, so the cert would never have been typed. Cypress types it always (its `if ((tlsOption = ...))` is an assignment). Fixed to `if (tlsCertificate)`.
+
+Live failure: FLEET-142 timed out on `TLS Certificate Verification`. I wrote the BP-23 blueprint with the TLS block between the first and second `Next`, which is wizard step 3. In Cypress it comes after both `Next` clicks (step 4). Orchestrator error; the page snapshot showed "Create: Step 3". Fixed by moving the block.
+
+Review round (glm, deepseek). Applied: throw on missing editor element in `yaml.ts` (both reviewers), cert path anchored to repo root instead of `process.cwd()` (both reviewers), why-comments, comment on the dropped `force` click in the 2.11 branch. Skipped as Cypress parity or low value: vacuous-negative check in 142 (same as Cypress), CodeMirror lookup duplication, scroll-position retry, `-1` indexOf scroll fallback (Cypress identical), `/\/2\.11/` format (same as Cypress), TLS dropdown-open assertion. Not applied: removing the unused `fleetNamespace` option (documented since slice 1).
+
+Deviation from Cypress: the FLEET-142 `before` hook (rewrites the shared `known-hosts` configmap from a `known_hosts` fixture) is omitted. The port changes no known-hosts data.
+
+Worker accuracy: the BP-24 and BP-26 specs matched Cypress on first pass (live-verified for 150 without a delta; 142 failed only because of my blueprint). BP-23 and BP-25 each shipped one real bug that only a read of the code found.
+
+Leftover on the cluster after the last run: `local-150-gitjob-cloudprovider-toleration` (Cypress has no cleanup either; the next test's `beforeEach` removes it).

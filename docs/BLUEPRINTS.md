@@ -24,6 +24,24 @@ Deviations from blueprint: <none | list>
 Blockers: <none | list>
 ```
 
+## Cypress to Playwright translation rules (added 2026-12-03 after slices 1 and 2; apply to every blueprint)
+
+| Cypress | Playwright port |
+|---|---|
+| `cy.contains(text)` | `getByText(containsText(text))` (case-sensitive, whitespace-tolerant regex from `helpers/ui.ts`). Never `getByText('string')`: it is case-insensitive and matches hidden nodes. Add `.first()` plus a why-comment because Cypress takes the first match. |
+| `cy.get(sel).contains(text)` | `page.locator(sel).getByText(containsText(text)).first()`: Cypress yields the deepest element holding the text, not the container. |
+| `.type(text)` | `pressSequentially(text, { delay })` inside `expect(async () => {...}).toPass()` with an assertion on the typed value. `fill()` is dropped by Rancher inputs that re-render. |
+| `.attr()` / `.val()` (jQuery) | reads the first matched element: `.first()` plus comment. `.text()` joins all matched elements. |
+| `.should('not.exist')` | `toHaveCount(0)`, not `not.toBeVisible()`. |
+| `cy.wait(ms)` | no fixed sleep: replace with a condition (visible, detached, `toPass`). State which condition in a comment. |
+| `$body.find(x).length` branching | explicit wait for one outcome, then branch on it. Never a bare catch: catch only `errors.TimeoutError`. |
+| `click({ force: true })` | plain click first; `force` only with a comment saying why. |
+| `data-testid` duplicates | `sortable-table-N-row` exists once per tab panel on detail pages. Scope the locator. |
+
+## Review order (changed 2026-12-03)
+
+Live run first (orchestrator, serial, one shared Rancher), then the two reviewers. Reviews before a live run found none of the expensive bugs in slices 1 and 2.
+
 ## Review rule
 
 Two independent reviewers per blueprint, read-only: `helmcode/glm5.3-flash` and `helmcode/deepseek-v4-flash`. Each gets blueprint + diff + acceptance output. Verdict format, one line per fail: `path:line: <severity>: <problem>.` or `PASS`. Any FAIL from either goes back to qwen3.6 as a delta list. Orchestrator gates only.
@@ -278,4 +296,35 @@ Accept: `npx tsc --noEmit`
 Status: OPEN (after BP-14, BP-15)
 Files: `tests/p0/lifecycle-secrets.spec.ts` (new)
 Port p0_fleet.spec.ts lines 885-912 (FLEET-172). repoName `simple-chart-secret`, repoUrl `https://github.com/rancher/fleet-test-data/`, branch `master`, path `simple-chart`, `local: true`. Steps as Cypress: addFleetGitRepo, Create, verifyTableRow(0,'Active','1/1'), accesMenuSelection('local','Storage','Secrets'), nameSpaceMenuToggle('All Namespaces'), filterInSearchBox(repoName), open3dotsMenu('fleet.cattle.io/bundle-deployment/v1alpha1','Edit YAML'), expect text `stagedValues: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` and `values: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` visible (`.first()` with comment), clickButton('Cancel'), filterInSearchBox(repoName), open3dotsMenu('fleet.cattle.io/bundle-values/v1alpha1','Edit YAML'), expect `values.yaml: eyJuYW1lIjoiZXhhbXBsZS12YWx1ZSJ9` visible, clickButton('Cancel').
+Accept: `npx tsc --noEmit`
+
+
+## Phase 2, slice 3: FLEET-142, FLEET-150 (2026-12-03)
+
+Owner decision 2026-12-03: `deleteAllFleetRepos` stays exactly as in Cypress (wipes all repos in `fleet-local` and `fleet-default`). No per-repo delete helper. Specs keep calling `deleteAllFleetRepos` in `beforeEach`.
+
+FLEET-142 deviation: the Cypress `before` hook rewrites the `known-hosts` configmap from a `known_hosts` fixture, to restore values changed by unported known-hosts tests. The port changes no known-hosts data, so the hook and fixture are omitted. Note in the spec header.
+
+### BP-23 tlsOption and tlsCertificate in addFleetGitRepo
+Status: OPEN
+Files: `helpers/fleet.ts`, `fixtures/cabundle-file.pem` (copy of `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/assets/cabundle-file.pem`; source read-only)
+Add `tlsOption?: string` and `tlsCertificate?: string` (path relative to repo root) to `AddFleetGitRepoOpts`. Read commands.ts lines 215-300 first for the order. Port lines 283-298, placed after the `Next` that leaves the repo form (where Cypress puts it, after the auth step) and before the final `Next`: click `getByText(containsText('TLS Certificate Verification'))` (`.first()` plus why-comment); click option `ul.vs__dropdown-menu > li > div` filtered by case-insensitive regex of `escapeRegExp(tlsOption)` (Cypress `matchCase: false`), wait visible 15 s, click. Then always type the certificate (Cypress `if ((tlsOption = ...))` is an assignment, always true): read with `fs.readFileSync(path.resolve(tlsCertificate), 'utf8')`, fill `textarea[placeholder="Paste in one or more certificates, starting with -----BEGIN CERTIFICATE----"]`, assert `toHaveValue`; if the value is dropped use the `toPass` retry. Remove `tls` from the TODO comment.
+Accept: `npx tsc --noEmit`
+
+### BP-24 tests/p0/cabundle-create.spec.ts (FLEET-142)
+Status: OPEN (after BP-23)
+Files: `tests/p0/cabundle-create.spec.ts` (new)
+Port p0_fleet.spec.ts lines 438-460 without the `before` hook (deviation note in header). repoName `local-142-test-bundle-secrets`, repoUrl `https://github.com/rancher/fleet-examples`, branch `master`, path `simple`, tlsOption `Specify additional certificates to be accepted`, tlsCertificate `fixtures/cabundle-file.pem`, `local: true`. Steps: addFleetGitRepo, `Create`, verifyTableRow(0,'Active','1/1'), accesMenuSelection('local','Storage','Secrets'), nameSpaceMenuToggle('All Namespaces'), filterInSearchBox(repoName+'-cabundle'), verifyTableRow(0,'Active',repoName+'-cabundle'), deleteAllFleetRepos, accesMenuSelection('local','Storage','Secrets'), `expect(page.locator('tr.main-row').filter({ hasText: containsText('-cabundle') })).toHaveCount(0)`. `beforeEach`: goto('/'), deleteAllFleetRepos. Tags as in the other specs.
+Accept: `npx tsc --noEmit`
+
+### BP-25 helpers/yaml.ts
+Status: OPEN
+Files: `helpers/yaml.ts` (new)
+Port commands.ts lines 1297-1345: `getYamlEditorValue(page): Promise<string>`, `scrollYamlEditorTo(page, text)`, `setYamlEditorValue(page, value)`. `page.evaluate` on first `.CodeMirror, .cm-editor` (`.first()` plus comment). CodeMirror 5: `el.CodeMirror.getValue()`. CodeMirror 6: `el.querySelector('.cm-content')`, view = `content.cmTile?.root?.view || content.cmView?.rootView?.view`, `view.state.doc.toString()`. scroll: `pos = doc.toString().indexOf(text)`, `view.dispatch({ effects: view.constructor.scrollIntoView(Math.max(pos, 0), { y: 'center' }) })`. set: dispatch `changes: { from: 0, to: view.state.doc.length, insert: value }`. No `any`: use local interfaces for the host element and the minimal view type. Wait for the editor first (`.first().waitFor()`).
+Accept: `npx tsc --noEmit`; `grep -nE ": any|as any" helpers/yaml.ts; echo grep=$?` -> `grep=1`
+
+### BP-26 tests/p0/gitjob-toleration.spec.ts (FLEET-150)
+Status: OPEN (after BP-25)
+Files: `tests/p0/gitjob-toleration.spec.ts` (new)
+Port p0_fleet.spec.ts lines 835-884. repoName `local-150-gitjob-cloudprovider-toleration`, repoUrl `https://github.com/rancher/fleet-test-data/`, branch `master`, path `qa-test-apps/nginx-app-bad-path`, toleration `node.cloudprovider.kubernetes.io/uninitialized`. Steps: addFleetGitRepo local, Create, verifyTableRow(0,/Git Updating|Error/,'0/0'), accesMenuSelection('local','Workloads','Jobs'), nameSpaceMenuToggle('All Namespaces'), filterInSearchBox(repoName), verifyTableRow(0,/Active|Running|Failed|Error/,repoName). Branch on `/\/2\.11/.test(rancherVersion())`: 2.11 = row `.icon.icon-actions` click, then menu item matching `/View YAML|Edit YAML/` (`.first()` plus comment); else click `td.col-link-detail a` filtered by containsText(repoName) (`.first()`), `clickButton('Show Configuration')`, click `[data-testid="btn-yaml-tab"]` filtered by containsText('YAML'). Then `getYamlEditorValue`: `expect(yaml.includes(toleration), msg).toBe(true)` and `expect(yaml.includes('NoSchedule'), msg).toBe(true)` with the Cypress messages; `scrollYamlEditorTo`; `scrollIntoViewIfNeeded` then `expect(page.locator('.CodeMirror, .cm-editor').getByText(containsText(toleration)).first()).toBeVisible()`. `beforeEach`: goto('/'), deleteAllFleetRepos. No afterEach (parity).
 Accept: `npx tsc --noEmit`
