@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 1,
@@ -27,7 +28,6 @@ export default defineConfig({
     testIdAttribute: 'data-testid',
   },
   projects: [
-    { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
       name: 'chromium',
       use: {
@@ -35,8 +35,6 @@ export default defineConfig({
         viewport: { width: 1596, height: 954 },
         storageState: 'playwright/.auth/rancher.json',
       },
-      dependencies: ['setup'],
-      testIgnore: /auth\.setup\.ts/,
     },
   ],
 });

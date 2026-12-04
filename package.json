@@ -5,9 +5,10 @@
   "description": "Fleet UI e2e, Playwright POC",
   "scripts": {
     "test": "playwright test",
-    "test:p0": "playwright test tests/p0",
+    "test:p0": "playwright test tests/p0_fleet.spec.ts",
     "typecheck": "tsc --noEmit",
-    "report": "playwright show-report reports/html"
+    "report": "playwright show-report reports/html",
+    "lint": "eslint ."
   },
   "repository": {
     "type": "git",
@@ -25,6 +26,8 @@
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "dotenv": "^18.0.10",
-    "typescript": "^7.0.2"
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

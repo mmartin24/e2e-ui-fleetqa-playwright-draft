@@ -117,3 +117,31 @@ Leftover on the cluster after the last run: `local-150-gitjob-cloudprovider-tole
 ## Gate runs, 2026-12-04, 08:15 to 08:32
 
 Three consecutive full runs of `npx playwright test tests/p0 --project=chromium` on Rancher `v2.16.0-35d6792-head` (Fleet 0.17.0). Wall times 5:06.14, 5:06.67, 5:52.05. 10 of 10 tests green in every run; run 3 FLEET-146 failed its first attempt on a Rancher "Network Error" page and passed on retry. Scored in `docs/POC-REPORT.md`.
+
+## Phase 3: layout changes (BP-27, BP-28), 2026-12-04, 11:22 to 11:33
+
+| BP | Worker | Reviewers | Rounds | Verdict | Notes |
+|---|---|---|---|---|---|
+| BP-27 `tests/p0_fleet.spec.ts` | qwen3.6 | none yet | 1 | PASS (live) | 8 spec files merged into one, mirroring Cypress `p0_fleet.spec.ts`. A sorted line diff against the 8 old files shows only the hoisted `beforeEach` and FLEET-id suffixes on duplicate constants. `tsc` clean, banned grep clean. |
+| BP-28 `global-setup.ts` | qwen3.6 | none yet | 1 | PASS (live) | Login moved from a `setup` project to `globalSetup`; `tests/auth.setup.ts` deleted. The login no longer appears as a test. |
+
+Live run 11:25 to 11:30, `--retries=0`, full file: 9 passed, 1 failed (5.3 min). FLEET-142 failed in `filterInSearchBox` on the Secrets page: the typed text ended up in the namespace dropdown's search field (the dropdown was open and had focus; the screenshot shows "dle-secrets-cabundle" in it), so the table filter stayed empty. Re-run of FLEET-142 alone at 11:31: passed (50.7 s). Intermittent, not caused by the merge. Same class as the dropped keystrokes on "Add Path": focus taken by another element while typing. Needs a root-cause fix in `nameSpaceMenuToggle` (wait for the dropdown to be closed), not a retry.
+
+### BP-30 keystroke root-cause fix, 2026-12-04, 12:00 to 12:14
+
+Root cause (orchestrator probes, live): after `Add Path` Rancher re-renders the form about 90 ms after the click and resets the new input to the empty model value, so keystrokes typed earlier are lost (typed "simple", got "imple" in 4 of 4 runs). With 200 ms of quiet DOM before typing, 8 of 8 runs gave "simple". The FLEET-142 failure (text typed into the open namespace dropdown) is the same race. Fix: `waitForDomQuiet` in `helpers/ui.ts`, used in `addPathOnGitRepoCreate`, `nameSpaceMenuToggle` (also waits for the dropdown to close) and `filterInSearchBox`; both `toPass` retry loops removed. Orchestrator delta: quiet timer now starts at observe (the worker's version waited the full 5 s on a static page), import moved to the top.
+Live: 6x Add Path and 6x namespace+filter probes all green (49.8 s). Full file, `--retries=0`: 10 of 10 green in 3.6 min (before the fix: 5.1 min with retries available). Per-test times dropped about 10 s each.
+Open: ESLint `no-floating-promises` blocked, typescript-eslint does not support TypeScript 7 (owner to choose alias `typescript6` or downgrade). Reviews of BP-27, BP-28, BP-30 pending.
+
+### Phase 3 reviews and close, 2026-12-04, 12:14 to 12:23
+
+Reviewers glm5.3-flash and deepseek-v4-flash on BP-27, BP-28, BP-30. Applied: clear the `maxMs` timer and guard a null `document.body` in `waitForDomQuiet`; 30 s timeout on the `banner-title` check and `mkdirSync` for `playwright/.auth` in `global-setup.ts`; `toContainText('ALL')` in FLEET-160; header deviations for 142 and 144. Rejected (both reviewers asked): restoring the `toPass` retry loops (contradicts the root-cause fix, 12 of 12 probes and 2 full runs green without them); `force` fallbacks and a second dropdown-close attempt (plain clicks pass on 2.16); shared constants, `requireEnv` in the config, login retry (suite `retries: 1` covers it). Parked until the owner chooses: eslint findings.
+Final live run after deltas: `tests/p0_fleet.spec.ts`, `--retries=0`, 10 of 10 green, 3.5 min (12:19 to 12:22). `tsc` clean, banned grep clean.
+
+### BP-31 single support file, 2026-12-04, 12:39 to 12:47
+
+Owner order: no helper folder, one file like Cypress `support/commands.ts`. qwen merged `helpers/{env,ui,nav,table,yaml,fleet}.ts` into `support/commands.ts` (966 lines, one import block, sections env, ui, nav, table, yaml, fleet); `helpers/` removed; spec and `global-setup.ts` import from the one file. `tsc` clean, banned grep clean, `--list` shows 10 tests. Live run, `--retries=0`: 10 of 10 green, 3.6 min (12:43 to 12:47). No behavior change. Reviewers not run (pure move, no logic edits).
+
+### BP-29 ESLint closed, 2026-12-04, 16:27 to 16:29
+
+Owner chose to downgrade TypeScript: `typescript` is now `^6.0.3` (installed 6.0.3), `tsc --noEmit` clean. The first config by the worker defined no plugin or parser, so ESLint refused to start; qwen rewrote `eslint.config.mjs` (parser, plugin, `projectService`, two rules, no presets). `npx eslint .` reports no findings on the current code. The worker called the code base "empty", which is wrong; I verified the rule is live with a temporary file holding an un-awaited `page.goto('/')`: ESLint reported `no-floating-promises` at 3:3. The probe file was removed. The earlier option A (`typescript6` alias) did not work and is withdrawn.
