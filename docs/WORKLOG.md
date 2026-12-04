@@ -113,3 +113,7 @@ Deviation from Cypress: the FLEET-142 `before` hook (rewrites the shared `known-
 Worker accuracy: the BP-24 and BP-26 specs matched Cypress on first pass (live-verified for 150 without a delta; 142 failed only because of my blueprint). BP-23 and BP-25 each shipped one real bug that only a read of the code found.
 
 Leftover on the cluster after the last run: `local-150-gitjob-cloudprovider-toleration` (Cypress has no cleanup either; the next test's `beforeEach` removes it).
+
+## Gate runs, 2026-12-04, 08:15 to 08:32
+
+Three consecutive full runs of `npx playwright test tests/p0 --project=chromium` on Rancher `v2.16.0-35d6792-head` (Fleet 0.17.0). Wall times 5:06.14, 5:06.67, 5:52.05. 10 of 10 tests green in every run; run 3 FLEET-146 failed its first attempt on a Rancher "Network Error" page and passed on retry. Scored in `docs/POC-REPORT.md`.
