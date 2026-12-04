@@ -86,11 +86,18 @@ All in `docs/`:
 | `POC-REPORT.md` | Gate runs, timings, scoring against the plan. |
 | `retro-P1.md` | Retrospectives: what went wrong, whose fault, which rule changed. |
 
-## Requirements
+## Before you run it
 
+> **Warning: these tests are destructive and need a specific environment. Read this first.**
+
+- **Use a dedicated Rancher, never a shared or production one.** Each test starts by deleting every GitRepo in `fleet-local` and `fleet-default`, as the Cypress suite does. It also creates namespaces, secrets and GitRepos.
+- **Rancher with Fleet and one downstream cluster named `imported-0`.** Tested on Rancher `v2.16.0-35d6792-head` with Fleet 0.17.0. Other versions are untested.
+- **Admin login.** `RANCHER_URL`, `RANCHER_USER`, `RANCHER_PASSWORD` and `RANCHER_VERSION` go in `.env`.
+- **Internet access from the Rancher cluster** to `github.com/rancher/fleet-examples` and `github.com/rancher/fleet-test-data`.
+- **Private-repo tests need credentials you must provide yourself.** They use private repos in the `fleetqa` organizations on GitHub, GitLab, Azure and Bitbucket. You probably have no access to these. Without the environment variables the tests are skipped, and the skip message names the variable. To run them, point the repo URLs in `tests/p0_fleet.spec.ts` at your own private repos and export the credentials in your shell (never in a file in this repo).
+- **Tests marked `test.fixme`** are known to fail and are skipped on purpose.
+- **Playwright, not Cypress.** Nothing here runs the Cypress suite.
 - Node.js and npm.
-- A running Rancher with Fleet and one downstream cluster named `imported-0`. Tested on Rancher `v2.16.0-35d6792-head` with Fleet 0.17.0.
-- A dedicated Rancher. `deleteAllFleetRepos` wipes every GitRepo in `fleet-local` and `fleet-default`, as the Cypress suite does.
 
 ## Setup
 

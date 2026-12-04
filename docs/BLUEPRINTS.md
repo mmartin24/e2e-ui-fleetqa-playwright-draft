@@ -5,7 +5,7 @@ Status values: OPEN, DISPATCHED, REVIEW, PASS, FAIL.
 
 ## Common worker rules (apply to every blueprint)
 
-- Work only in `/home/mmartin/work/suse/repos/manuel/e2e-ui-fleetqa-playwright-draft`.
+- Work only in `/home/<user>/work/suse/repos/manuel/e2e-ui-fleetqa-playwright-draft`.
 - Touch only the files listed in the blueprint. Any other file is a violation.
 - NEVER run `git add`, `git commit`, `git push`, `git merge`, `git rebase`, `git tag`, `git checkout`, `git reset`, `git stash`, `git restore`, `git clean`. NEVER write to GitHub. Read-only git is allowed.
 - NEVER install anything not listed in the blueprint. NEVER use sudo.
@@ -125,7 +125,7 @@ Exports:
 - `requireEnv(name: string): string` throws `Error('Missing env var: <name>')` when unset or empty.
 - `rancherVersion(): string` returns `process.env.RANCHER_VERSION ?? ''`.
 - `rancherAtLeast(minor: number): boolean` parses `/2.<minor>` out of `rancherVersion()` with the regex `/\/2\.(\d+)/` exactly as the Cypress helper does (examples that match: `head/2.16`, `prime/2.15.3`; examples that do NOT match and return false: `v2.16-head`, `2.16`); returns `false` for an empty or unparsable version, exactly like the Cypress helper (corrected 2026-12-03: the first draft said `true`, which contradicted the 1:1 port rule).
-Port of the cypress helper `isRancherVersionAtLeast`: read it first at `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` (grep `isRancherVersionAtLeast`) and match its semantics.
+Port of the cypress helper `isRancherVersionAtLeast`: read it first at `/home/<user>/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` (grep `isRancherVersionAtLeast`) and match its semantics.
 Accept: `npx tsc --noEmit`
 Expect: no output.
 
@@ -136,7 +136,7 @@ Requirements:
 - Uses `test as setup` and `expect` from `@playwright/test`; `requireEnv` from `../helpers/env`.
 - One setup test named `authenticate`.
 - Steps: `page.goto('/auth/login')`; fill `getByTestId('local-login-username')` with `RANCHER_USER`; fill `getByTestId('local-login-password')` with `RANCHER_PASSWORD`; start `page.waitForResponse` for `POST` url matching `/\/v[13]-public\/.*login$/` before clicking `getByTestId('login-submit')`; await the response; `expect(getByTestId('banner-title')).toContainText('Welcome to Rancher')`; `page.context().storageState({ path: 'playwright/.auth/rancher.json' })`.
-- Source for the selectors: `tests/node_modules/@rancher-ecp-qa/cypress-library/index.ts` in `/home/mmartin/work/suse/repos/fleet-e2e`, command `login`. Add a header comment: logic ported from `@rancher-ecp-qa/cypress-library` (ISC).
+- Source for the selectors: `tests/node_modules/@rancher-ecp-qa/cypress-library/index.ts` in `/home/<user>/work/suse/repos/fleet-e2e`, command `login`. Add a header comment: logic ported from `@rancher-ecp-qa/cypress-library` (ISC).
 Accept: `npx tsc --noEmit`
 Expect: no output. (A live run needs a Rancher; done in BP-07.)
 
@@ -163,7 +163,7 @@ Expect: `2 passed`. A second run of the same command (normal branch now) also gi
 
 ## Phase 2, slice 1: FLEET-62 end to end
 
-Rule: only the helpers FLEET-62 needs. Every helper is a 1:1 port of the Cypress command named in the blueprint (read it first, read-only, in `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and the library at `tests/node_modules/@rancher-ecp-qa/cypress-library/index.ts`). No `cy.wait` sleeps become `waitForTimeout`: replace each with a web-first assertion or locator wait. `.first()` is allowed ONLY where the Cypress command relied on `cy.contains` returning the first match, with a one-line comment saying so. Every exported helper takes `page: Page` as the first argument. Live Rancher: `https://192.168.1.40.nip.io`, `.env` already filled.
+Rule: only the helpers FLEET-62 needs. Every helper is a 1:1 port of the Cypress command named in the blueprint (read it first, read-only, in `/home/<user>/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and the library at `tests/node_modules/@rancher-ecp-qa/cypress-library/index.ts`). No `cy.wait` sleeps become `waitForTimeout`: replace each with a web-first assertion or locator wait. `.first()` is allowed ONLY where the Cypress command relied on `cy.contains` returning the first match, with a one-line comment saying so. Every exported helper takes `page: Page` as the first argument. Live Rancher: `https://192.168.1.40.nip.io`, `.env` already filled.
 Reviewer scope reminder: `docs/` is orchestrator-owned and out of scope for reviewers.
 
 ### BP-08 supportsAppBundles in helpers/env.ts
@@ -240,7 +240,7 @@ Rule: if a step fails, worker reports the failing step, the error and `test-resu
 
 ## Phase 2, slice 2: FLEET-144, 145, 146, 148, 160, 168, 172
 
-Same rules as slice 1. Cypress sources (read-only): `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and `.../e2e/unit_tests/p0_fleet.spec.ts`. Each Cypress `cy.wait(N)` becomes a web-first wait on the state it was waiting for, never `waitForTimeout`. Spec workers WRITE the spec and run only `npx tsc --noEmit`; the orchestrator runs live tests serially (one shared Rancher). Spec header and `beforeEach` as in `tests/p0/deploy-public.spec.ts` (`page.goto('/')`, `deleteAllFleetRepos(page)`), because the Cypress file has a top-level `beforeEach` that does the same. Tags go in the test title (`@p0 @fleet-NNN`) and `{ tag: [...] }`, as in the existing spec. Reviewer scope: `docs/` is orchestrator-owned and out of scope.
+Same rules as slice 1. Cypress sources (read-only): `/home/<user>/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` and `.../e2e/unit_tests/p0_fleet.spec.ts`. Each Cypress `cy.wait(N)` becomes a web-first wait on the state it was waiting for, never `waitForTimeout`. Spec workers WRITE the spec and run only `npx tsc --noEmit`; the orchestrator runs live tests serially (one shared Rancher). Spec header and `beforeEach` as in `tests/p0/deploy-public.spec.ts` (`page.goto('/')`, `deleteAllFleetRepos(page)`), because the Cypress file has a top-level `beforeEach` that does the same. Tags go in the test title (`@p0 @fleet-NNN`) and `{ tag: [...] }`, as in the existing spec. Reviewer scope: `docs/` is orchestrator-owned and out of scope.
 
 ### BP-14 nameSpaceMenuToggle in helpers/nav.ts
 Status: OPEN
@@ -307,7 +307,7 @@ FLEET-142 deviation: the Cypress `before` hook rewrites the `known-hosts` config
 
 ### BP-23 tlsOption and tlsCertificate in addFleetGitRepo
 Status: OPEN
-Files: `helpers/fleet.ts`, `fixtures/cabundle-file.pem` (copy of `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/assets/cabundle-file.pem`; source read-only)
+Files: `helpers/fleet.ts`, `fixtures/cabundle-file.pem` (copy of `/home/<user>/work/suse/repos/fleet-e2e/tests/cypress/assets/cabundle-file.pem`; source read-only)
 Add `tlsOption?: string` and `tlsCertificate?: string` (path relative to repo root) to `AddFleetGitRepoOpts`. Read commands.ts lines 215-300 first for the order. Port lines 283-298, placed after the `Next` that leaves the repo form (where Cypress puts it, after the auth step) and before the final `Next`: click `getByText(containsText('TLS Certificate Verification'))` (`.first()` plus why-comment); click option `ul.vs__dropdown-menu > li > div` filtered by case-insensitive regex of `escapeRegExp(tlsOption)` (Cypress `matchCase: false`), wait visible 15 s, click. Then always type the certificate (Cypress `if ((tlsOption = ...))` is an assignment, always true): read with `fs.readFileSync(path.resolve(tlsCertificate), 'utf8')`, fill `textarea[placeholder="Paste in one or more certificates, starting with -----BEGIN CERTIFICATE----"]`, assert `toHaveValue`; if the value is dropped use the `toPass` retry. Remove `tls` from the TODO comment.
 Accept: `npx tsc --noEmit`
 
@@ -377,7 +377,7 @@ Owner order 2026-12-04: port all p0, then p1, then the rest. All shared code sta
 ### BP-32 support/commands.ts: git auth options and checkApplicationStatus
 Status: OPEN
 Files: `support/commands.ts`
-1. Read Cypress `gitRepoAuth` (support/commands.ts lines 57-85), the auth part of `addFleetGitRepo` (lines 195-300) and `checkApplicationStatus` (lines 895-920) in `/home/mmartin/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` (read-only).
+1. Read Cypress `gitRepoAuth` (support/commands.ts lines 57-85), the auth part of `addFleetGitRepo` (lines 195-300) and `checkApplicationStatus` (lines 895-920) in `/home/<user>/work/suse/repos/fleet-e2e/tests/cypress/support/commands.ts` (read-only).
 2. Add `export async function gitRepoAuth(page, gitOrHelmAuth = 'Git', gitAuthType?, userOrPublicKey?, pwdOrPrivateKey?, helmRepoURLRegex?)` in the fleet section. Click `getByText(containsText(`${gitOrHelmAuth} Authentication`))` (`.first()` plus why-comment), choose the entry in `ul.vs__dropdown-menu > li > div` matching `gitAuthType` case-insensitively (same pattern as the existing TLS dropdown code), then: `http` -> `typeValue(page, 'Username', user)` only if user is truthy, `typeValue(page, 'Password', pwd)`; `ssh` -> the two `textarea.no-resize.no-ease` (index 0 public key, index 1 private key): `expect(async () => { await ta.fill(value); await expect(ta).toHaveValue(value); }).toPass({ timeout: 15_000 })` for each; any other value -> click the visible text `gitAuthType` (`getByText(containsText(...))`, `.first()` plus comment). `helmRepoURLRegex` -> `typeValue(page, 'Helm Repos', regex)` before the type branches.
 3. Extend `AddFleetGitRepoOpts` with `gitOrHelmAuth?`, `gitAuthType?`, `userOrPublicKey?`, `pwdOrPrivateKey?`, `helmRepoURLRegex?`. In `addFleetGitRepo`, after the second `Next` and BEFORE the TLS block, call `gitRepoAuth` when `gitAuthType` is set (same order as Cypress).
 4. Add `export async function checkApplicationStatus(page, appName, clusterName = 'local', appNamespace = 'Only User Namespaces', present = true, firstNav = 'Workloads', resourceToCheck = 'Pods')`: `accesMenuSelection(page, clusterName, firstNav, resourceToCheck)`, `nameSpaceMenuToggle(page, appNamespace)`, `filterInSearchBox(page, appName)`; present -> `await expect(page.locator('table > tbody > tr.main-row[data-testid="sortable-table-0-row"]')).toContainText(appName, { timeout: 60_000 })`; not present -> the text of `td > span, td.text-center > span` (first match, comment why) must be one of `noRowsMessages` via `expect.poll` or `toPass`.

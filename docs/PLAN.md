@@ -42,7 +42,7 @@ gitRepoAuth, setInputFiles (attachFile replacement).
 Deployment uses the existing, approved my-scripts tooling. No new deploy script.
 
 ```
-cd /home/mmartin/work/suse/my-scripts
+cd /home/<user>/work/suse/my-scripts
 ./deploy.sh rancher-prime 2.16 0      # local cluster only; shortlist needs no downstreams
 ```
 
