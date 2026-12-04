@@ -145,3 +145,20 @@ Owner order: no helper folder, one file like Cypress `support/commands.ts`. qwen
 ### BP-29 ESLint closed, 2026-12-04, 16:27 to 16:29
 
 Owner chose to downgrade TypeScript: `typescript` is now `^6.0.3` (installed 6.0.3), `tsc --noEmit` clean. The first config by the worker defined no plugin or parser, so ESLint refused to start; qwen rewrote `eslint.config.mjs` (parser, plugin, `projectService`, two rules, no presets). `npx eslint .` reports no findings on the current code. The worker called the code base "empty", which is wrong; I verified the rule is live with a temporary file holding an un-awaited `page.goto('/')`: ESLint reported `no-floating-promises` at 3:3. The probe file was removed. The earlier option A (`typescript6` alias) did not work and is withdrawn.
+
+### BP-32 and BP-33 private-repo tests, 2026-12-04, 12:50 to 16:38
+
+BP-32 added `gitRepoAuth`, `checkApplicationStatus` and the extended `addFleetGitRepo` to `support/commands.ts`. The worker dropped one of the two `Next` clicks and reported no deviations; the live run found it. A second race (Git Authentication select right after the last `Next`) was fixed with `waitForDomQuiet`. SSH key textareas use `fill` plus `toHaveValue`. BP-33 added FLEET-6, 7, 98, 191 (HTTP) and FLEET-2, 3, 4 (SSH) to `tests/p0_fleet.spec.ts`; GitLab needs no user, so the skip condition was corrected before the live run. Live run with secrets sourced and `--retries=0`: FLEET-7, 191, 2, 4 pass; FLEET-6, 98, 3 fail on provider answers (GitLab "Access denied", Azure "token expired", Bitbucket "moved our SSH host"). A Cypress control run of FLEET-6 failed the same way. Owner parked the three. Reviewers have not run on BP-32 and BP-33.
+
+### BP-34 test.fixme for FLEET-6, 98, 3, 2026-12-04, 16:56 to 17:00
+
+qwen added `httpFixmeReasons` and `sshFixmeReasons` and a `test.fixme` call per loop. `tsc`, ESLint and `--list` (17 tests) clean. Live run of `FLEET-(6|98|3|7)`: 3 skipped as fixme; FLEET-7 failed once (heading check after the GitRepo was already Active), then passed 3 of 3 with `--repeat-each=3`. Cause of the single failure not found.
+
+### Commits, 2026-12-04
+
+| Commit | Time | Content |
+|---|---|---|
+| `b8e287b` | 09:09 | docs: POC report and worklog with gate run results |
+| `afdd989` | 17:17 | Refactor: eight `tests/p0/*` files merged into `tests/p0_fleet.spec.ts`, helpers merged into `support/commands.ts`, `global-setup.ts`, ESLint, TypeScript 6, BP-27 to BP-33 docs |
+
+Latest: `afdd989`. `README.md` was written after that commit and is not committed yet. `docs/SHOWCASE.md` stays out of the repo by owner decision.
